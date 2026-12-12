@@ -6,8 +6,9 @@ use windows::Win32::Graphics::Gdi::{
     EnumDisplayMonitors, GetMonitorInfoW, ScreenToClient, HDC, HMONITOR, MONITORINFOEXW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, FindWindowExW, FindWindowW, SendMessageTimeoutW, SetParent, SetWindowPos,
-    HWND_BOTTOM, HWND_TOP, SMTO_NORMAL, SWP_NOACTIVATE, SWP_SHOWWINDOW,
+    EnumWindows, FindWindowExW, FindWindowW, GetCursorPos, GetParent, IsWindowVisible,
+    SendMessageTimeoutW, SetParent, SetWindowPos, HWND_BOTTOM, HWND_TOP, SMTO_NORMAL,
+    SWP_NOACTIVATE, SWP_SHOWWINDOW,
 };
 
 pub fn get_monitors() -> Vec<MonitorInfo> {
@@ -78,14 +79,15 @@ unsafe extern "system" fn find_worker_w_proc(hwnd: HWND, lparam: LPARAM) -> BOOL
 
 /// Injects a WebView2 window behind the desktop icons using Progman/WorkerW.
 /// Supports both classic Windows 10/11 WorkerW sibling hierarchy and Windows 11 24H2 Progman child hierarchy.
-pub fn attach_to_worker_w(hwnd_raw: isize, monitor_index: usize) -> Result<(), String> {
-    let monitors = get_monitors();
-    let monitor = monitors
-        .get(monitor_index)
-        .or_else(|| monitors.first())
-        .cloned()
-        .ok_or_else(|| "No monitor detected".to_string())?;
-
+///
+/// 坐标由调用方以物理像素传入，避免与 Tauri 的显示器枚举顺序不一致。
+pub fn attach_to_worker_w(
+    hwnd_raw: isize,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+) -> Result<(), String> {
     unsafe {
         let hwnd = HWND(hwnd_raw as *mut c_void);
         let progman = FindWindowW(w!("Progman"), PCWSTR::null())
@@ -127,10 +129,13 @@ pub fn attach_to_worker_w(hwnd_raw: isize, monitor_index: usize) -> Result<(), S
 
         let _ = SetParent(hwnd, target_parent);
 
-        let mut pt = POINT {
-            x: monitor.x,
-            y: monitor.y,
-        };
+        // SetParent 失败时窗口会留在普通层级，这里显式确认父窗口以暴露问题。
+        let parent = GetParent(hwnd).unwrap_or_default();
+        if parent.0.is_null() {
+            return Err("SetParent 未能把壁纸窗口挂载到 Progman/WorkerW".to_string());
+        }
+
+        let mut pt = POINT { x, y };
         let _ = ScreenToClient(target_parent, &mut pt);
 
         let z_insert = if target_parent == progman {
@@ -144,14 +149,28 @@ pub fn attach_to_worker_w(hwnd_raw: isize, monitor_index: usize) -> Result<(), S
             z_insert,
             pt.x,
             pt.y,
-            monitor.width,
-            monitor.height,
+            width,
+            height,
             SWP_NOACTIVATE | SWP_SHOWWINDOW,
         )
         .map_err(|e| format!("SetWindowPos failed: {e}"))?;
+
+        if !IsWindowVisible(hwnd).as_bool() {
+            return Err("壁纸窗口挂载后不可见".to_string());
+        }
     }
 
     Ok(())
+}
+
+/// 全局鼠标位置（屏幕物理像素），供壁纸视差使用。
+/// 壁纸窗口位于桌面图标之下，收不到鼠标事件，只能主动轮询。
+pub fn get_cursor_position() -> (i32, i32) {
+    unsafe {
+        let mut pt = POINT { x: 0, y: 0 };
+        let _ = GetCursorPos(&mut pt);
+        (pt.x, pt.y)
+    }
 }
 
 pub fn detach_from_worker_w(hwnd_raw: isize) -> Result<(), String> {

@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { DockAppItem, DockConfig } from "../../types/config";
-import { launchAppTarget } from "../../lib/tauriBridge";
+import { launchAppTarget, listRunningApps } from "../../lib/tauriBridge";
 import { AppIcon } from "../shared/AppIcon";
 
 interface DockViewProps {
@@ -17,18 +17,37 @@ export function DockView({
   const [pointerPos, setPointerPos] = useState<number | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [bouncingId, setBouncingId] = useState<string | null>(null);
-  const [activeIds, setActiveIds] = useState<string[]>(["explorer", "settings"]);
+  const [runningApps, setRunningApps] = useState<string[]>([]);
 
   const isVertical = config.position === "left" || config.position === "right";
   const baseSize = config.iconSize;
   const maxScale = config.magnification;
 
+  useEffect(() => {
+    let alive = true;
+    const tick = async () => {
+      const apps = await listRunningApps();
+      if (alive) setRunningApps(apps);
+    };
+    tick();
+    const timer = window.setInterval(tick, 4000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const isItemRunning = (item: DockAppItem) => {
+    if (item.kind !== "app") return false;
+    const base = item.path.split(/[\\/]/).pop()?.toLowerCase() ?? "";
+    if (!base) return false;
+    const target = base.endsWith(".exe") ? base : `${base}.exe`;
+    return runningApps.includes(target) || runningApps.includes(base);
+  };
+
   const handleLaunch = async (item: DockAppItem) => {
     setBouncingId(item.id);
     window.setTimeout(() => setBouncingId(null), 550);
-    if (!activeIds.includes(item.id) && item.kind === "app") {
-      setActiveIds((prev) => [...prev, item.id]);
-    }
     if (previewMode && item.path === "internal:launchpad" && onOpenLaunchpadPreview) {
       onOpenLaunchpadPreview();
       return;
@@ -68,7 +87,7 @@ export function DockView({
         {config.pinnedApps.map((item, idx) => {
           const scale = getScale(idx);
           const dim = Math.round(baseSize * scale);
-          const isRunning = activeIds.includes(item.id);
+          const isRunning = isItemRunning(item);
           const isHovered = hoveredId === item.id;
           const isBouncing = bouncingId === item.id;
 

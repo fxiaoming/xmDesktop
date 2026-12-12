@@ -13,6 +13,7 @@ import type { AppConfig, DirectoryEntry, OrganizerBox } from "../../types/config
 import {
   launchAppTarget,
   listDirectoryEntries,
+  onWindowMoved,
   saveCurrentWindowBounds,
   startWindowDragging,
   updateConfig,
@@ -60,10 +61,25 @@ export function OrganizerView({
   const handleDrag = async () => {
     if (previewMode) return;
     await startWindowDragging();
-    window.setTimeout(() => {
-      saveCurrentWindowBounds("organizer", boxConfig.id);
-    }, 350);
   };
+
+  useEffect(() => {
+    if (previewMode) return;
+    let unlisten: (() => void) | undefined;
+    let timer = 0;
+    onWindowMoved(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        saveCurrentWindowBounds("organizer", boxConfig.id);
+      }, 420);
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      window.clearTimeout(timer);
+      if (unlisten) unlisten();
+    };
+  }, [previewMode, boxConfig.id]);
 
   return (
     <div

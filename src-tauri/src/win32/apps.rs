@@ -1,6 +1,7 @@
 use super::{DirectoryEntry, InstalledApp};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use sysinfo::{ProcessesToUpdate, System};
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -101,6 +102,24 @@ pub fn launch_target(target: &str) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// 当前正在运行的进程可执行文件名（小写），用于 Dock 运行指示灯。
+pub fn list_running_apps() -> Vec<String> {
+    let mut sys = System::new();
+    sys.refresh_processes(ProcessesToUpdate::All, true);
+    let mut names = BTreeSet::new();
+    for process in sys.processes().values() {
+        if let Some(exe) = process.exe().and_then(|p| p.file_name()) {
+            names.insert(exe.to_string_lossy().to_lowercase());
+            continue;
+        }
+        let name = process.name().to_string_lossy().to_lowercase();
+        if !name.is_empty() {
+            names.insert(name);
+        }
+    }
+    names.into_iter().collect()
 }
 
 fn matches_filter(is_dir: bool, ext: &str, filter: &str) -> bool {

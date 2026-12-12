@@ -129,6 +129,16 @@ fn list_directory_entries(folder_path: String, filter: String) -> Vec<win32::Dir
 }
 
 #[tauri::command]
+fn list_running_apps() -> Vec<String> {
+    win32::list_running_apps()
+}
+
+#[tauri::command]
+fn get_cursor_position() -> (i32, i32) {
+    win32::get_cursor_position()
+}
+
+#[tauri::command]
 async fn get_media_state() -> win32::MediaState {
     win32::get_media_state().await
 }
@@ -237,6 +247,13 @@ pub fn run() {
             windows_mgr::sync_all_windows(&handle, &initial_cfg);
             telemetry::spawn_background_loops(handle, shared);
 
+            // 开机自启时带 --minimized，直接驻留托盘而不弹控制中心
+            if std::env::args().any(|arg| arg == "--minimized") {
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.hide();
+                }
+            }
+
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -249,6 +266,8 @@ pub fn run() {
             launch_app_target,
             toggle_launchpad,
             list_directory_entries,
+            list_running_apps,
+            get_cursor_position,
             get_media_state,
             control_media,
         ])

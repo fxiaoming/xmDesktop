@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { WallpaperConfig } from "../../types/config";
-import { resolveLocalMediaSrc } from "../../lib/tauriBridge";
+import {
+  getCurrentWindowRect,
+  getCursorPosition,
+  isTauriEnv,
+  resolveLocalMediaSrc,
+} from "../../lib/tauriBridge";
 
 interface WallpaperViewProps {
   config: WallpaperConfig;
@@ -15,13 +20,37 @@ export function WallpaperView({ config }: WallpaperViewProps) {
       setOffset({ x: 0, y: 0 });
       return;
     }
-    const onMove = (e: MouseEvent) => {
-      const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 18;
-      const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 18;
-      setOffset({ x: -nx, y: -ny });
+
+    if (!isTauriEnv()) {
+      const onMove = (e: MouseEvent) => {
+        const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 18;
+        const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 18;
+        setOffset({ x: -nx, y: -ny });
+      };
+      window.addEventListener("mousemove", onMove);
+      return () => window.removeEventListener("mousemove", onMove);
+    }
+
+    // 壁纸窗口在桌面图标之下，收不到 mousemove，只能轮询全局光标位置。
+    let alive = true;
+    const tick = async () => {
+      try {
+        const [cx, cy] = await getCursorPosition();
+        const rect = await getCurrentWindowRect();
+        if (!alive || rect.width <= 0 || rect.height <= 0) return;
+        const nx = (cx - rect.x) / rect.width - 0.5;
+        const ny = (cy - rect.y) / rect.height - 0.5;
+        setOffset({ x: -nx * 18, y: -ny * 18 });
+      } catch {
+        // 忽略偶发的 IPC 失败
+      }
     };
-    window.addEventListener("mousemove", onMove);
-    return () => window.removeEventListener("mousemove", onMove);
+    const timer = window.setInterval(tick, 90);
+    tick();
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
   }, [config.parallax]);
 
   useEffect(() => {

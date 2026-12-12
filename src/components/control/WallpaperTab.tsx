@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { Film, Globe, Image as ImageIcon, Monitor, Sparkles } from "lucide-react";
 import type { AppConfig, MonitorInfo, WallpaperConfig } from "../../types/config";
-import { getMonitors, pickFile } from "../../lib/tauriBridge";
+import {
+  getMonitors,
+  pickFile,
+  subscribeWallpaperStatus,
+} from "../../lib/tauriBridge";
 
 interface Props {
   config: AppConfig;
@@ -17,10 +21,14 @@ const SHADERS: { id: WallpaperConfig["shaderPreset"]; name: string; desc: string
 
 export function WallpaperTab({ config, onUpdate }: Props) {
   const [monitors, setMonitors] = useState<MonitorInfo[]>([]);
+  const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(
+    null
+  );
   const wp = config.wallpaper;
 
   useEffect(() => {
     getMonitors().then(setMonitors);
+    return subscribeWallpaperStatus(setStatus);
   }, []);
 
   const patch = (partial: Partial<WallpaperConfig>) => {
@@ -46,6 +54,15 @@ export function WallpaperTab({ config, onUpdate }: Props) {
           <p className="text-xs text-slate-400 mt-0.5">
             在 Windows 桌面图标底层渲染动态着色器、MP4 视频或交互式网页
           </p>
+          {status && (
+            <p
+              className={`text-[11px] mt-1.5 ${
+                status.ok ? "text-emerald-300" : "text-rose-300"
+              }`}
+            >
+              {status.message}
+            </p>
+          )}
         </div>
         <button
           type="button"

@@ -164,7 +164,7 @@ export const DEFAULT_CONFIG: AppConfig = {
     {
       id: "org-desktop",
       title: "桌面工作区",
-      folderPath: "C:\\Users\\Demo\\Desktop",
+      folderPath: "",
       filter: "all",
       enabled: false,
       collapsed: false,
@@ -272,6 +272,39 @@ export async function scanInstalledApps(): Promise<InstalledApp[]> {
     ];
   }
   return invoke<InstalledApp[]>("scan_installed_apps");
+}
+
+export async function listRunningApps(): Promise<string[]> {
+  if (!isTauriEnv()) {
+    return ["explorer.exe", "code.exe", "msedge.exe"];
+  }
+  try {
+    return await invoke<string[]>("list_running_apps");
+  } catch {
+    return [];
+  }
+}
+
+export async function getCursorPosition(): Promise<[number, number]> {
+  if (!isTauriEnv()) return [0, 0];
+  return invoke<[number, number]>("get_cursor_position");
+}
+
+export async function getCurrentWindowRect(): Promise<{
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}> {
+  const win = getCurrentWindow();
+  const pos = await win.outerPosition();
+  const size = await win.innerSize();
+  return { x: pos.x, y: pos.y, width: size.width, height: size.height };
+}
+
+export async function onWindowMoved(cb: () => void): Promise<() => void> {
+  if (!isTauriEnv()) return () => {};
+  return getCurrentWindow().onMoved(() => cb());
 }
 
 export async function launchAppTarget(target: string): Promise<void> {
@@ -403,6 +436,21 @@ export function subscribeConfigUpdates(cb: (cfg: AppConfig) => void): () => void
   }
   let unlisten: UnlistenFn | null = null;
   listen<AppConfig>("config://updated", (event) => cb(event.payload)).then((fn) => {
+    unlisten = fn;
+  });
+  return () => {
+    if (unlisten) unlisten();
+  };
+}
+
+export function subscribeWallpaperStatus(
+  cb: (status: { ok: boolean; message: string }) => void
+): () => void {
+  if (!isTauriEnv()) return () => {};
+  let unlisten: UnlistenFn | null = null;
+  listen<{ ok: boolean; message: string }>("wallpaper://status", (event) =>
+    cb(event.payload)
+  ).then((fn) => {
     unlisten = fn;
   });
   return () => {

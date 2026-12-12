@@ -71,7 +71,13 @@ mod stub {
         }]
     }
 
-    pub fn attach_to_worker_w(_hwnd: isize, _monitor_index: usize) -> Result<(), String> {
+    pub fn attach_to_worker_w(
+        _hwnd: isize,
+        _x: i32,
+        _y: i32,
+        _width: i32,
+        _height: i32,
+    ) -> Result<(), String> {
         Ok(())
     }
 
@@ -130,6 +136,14 @@ mod stub {
         Ok(())
     }
 
+    pub fn list_running_apps() -> Vec<String> {
+        Vec::new()
+    }
+
+    pub fn get_cursor_position() -> (i32, i32) {
+        (0, 0)
+    }
+
     pub fn list_directory(folder_path: &str, filter: &str) -> Vec<DirectoryEntry> {
         let path = if folder_path.is_empty() {
             dirs::desktop_dir().unwrap_or_default()
@@ -181,7 +195,7 @@ mod stub {
 #[cfg(not(target_os = "windows"))]
 pub use stub::*;
 #[cfg(target_os = "windows")]
-pub use apps::{launch_target, list_directory, scan_installed_apps};
+pub use apps::{launch_target, list_directory, list_running_apps, scan_installed_apps};
 #[cfg(target_os = "windows")]
 pub use audio::get_audio_peak_and_bands;
 #[cfg(target_os = "windows")]
@@ -189,6 +203,8 @@ pub use media::{control_media, get_media_state};
 #[cfg(target_os = "windows")]
 pub use taskbar::{apply_taskbar_style, is_foreground_maximized};
 #[cfg(target_os = "windows")]
-pub use wallpaper::{attach_to_worker_w, detach_from_worker_w, get_monitors};
+pub use wallpaper::{
+    attach_to_worker_w, detach_from_worker_w, get_cursor_position, get_monitors,
+};
 #[cfg(target_os = "windows")]
 pub use window_ext::{set_click_through, set_tool_window, set_window_layer};

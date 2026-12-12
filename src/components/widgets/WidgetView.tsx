@@ -21,6 +21,7 @@ import type {
 } from "../../types/config";
 import {
   controlMedia,
+  onWindowMoved,
   saveCurrentWindowBounds,
   startWindowDragging,
   subscribeMediaState,
@@ -79,10 +80,26 @@ export function WidgetView({
   const handleDragStart = async () => {
     if (widget.locked || previewMode) return;
     await startWindowDragging();
-    window.setTimeout(() => {
-      saveCurrentWindowBounds("widget", widget.id);
-    }, 350);
   };
+
+  // 拖动结束后再落盘，不再依赖固定 350ms 的猜测时序。
+  useEffect(() => {
+    if (previewMode) return;
+    let unlisten: (() => void) | undefined;
+    let timer = 0;
+    onWindowMoved(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        saveCurrentWindowBounds("widget", widget.id);
+      }, 420);
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      window.clearTimeout(timer);
+      if (unlisten) unlisten();
+    };
+  }, [previewMode, widget.id]);
 
   const todos: TodoItem[] = Array.isArray(widget.data?.items)
     ? (widget.data.items as TodoItem[])

@@ -256,7 +256,7 @@ export function ControlCenter({ config, onUpdate }: ControlCenterProps) {
                           : "bg-white/10 text-slate-300"
                       }`}
                     >
-                      {card.enabled ? "开启" : "关闭"}
+                      {card.enabled ? "已开启" : "已关闭"}
                     </button>
                   </div>
                 ))}
