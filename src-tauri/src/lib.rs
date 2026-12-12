@@ -201,7 +201,10 @@ pub fn run() {
                     "launchpad" => windows_mgr::toggle_launchpad_window(app),
                     "quit" => {
                         windows_mgr::cleanup_on_exit(app);
+                        // 兜底：若事件循环被卡住，app.exit 可能无法真正结束进程，
+                        // 这里直接退出，避免留下无法关闭的驻留进程锁住 exe。
                         app.exit(0);
+                        std::process::exit(0);
                     }
                     _ => {}
                 })
@@ -238,6 +241,9 @@ pub fn run() {
                             }
                         } else {
                             windows_mgr::cleanup_on_exit(&app_for_close);
+                            // 关闭主窗口即退出：显式结束进程，避免托盘图标常驻
+                            // 或残留的小组件窗口让进程继续存活、锁住 exe。
+                            std::process::exit(0);
                         }
                     }
                 });
